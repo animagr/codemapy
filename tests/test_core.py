@@ -233,6 +233,21 @@ class CoreTests(unittest.TestCase):
 
         self.assertIn(("main.lua", "pkg/helper.lua"), {(edge.source, edge.target) for edge in report.edges})
 
+    def test_resolves_lua_relative_requires(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            culture = root / "data" / "culture"
+            culture.mkdir(parents=True)
+            (culture / "culture.lua").write_text("local de = require '.de'\n", encoding="utf-8")
+            (culture / "de.lua").write_text("local CultureName = require './common'\n", encoding="utf-8")
+            (culture / "common.lua").write_text("return {}\n", encoding="utf-8")
+
+            report = build_report(root, scan_project(root, Config()))
+
+        edges = {(edge.source, edge.target) for edge in report.edges}
+        self.assertIn(("data/culture/culture.lua", "data/culture/de.lua"), edges)
+        self.assertIn(("data/culture/de.lua", "data/culture/common.lua"), edges)
+
     def test_resolves_luanti_modpath_dofile_imports(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

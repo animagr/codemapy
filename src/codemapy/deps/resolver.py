@@ -503,13 +503,25 @@ class ImportResolver:
         return None
 
     def _resolve_lua_require(self, source: FileNode, raw: str) -> str | None:
-        normalized = raw.replace(".", "/")
-        bases = [Path(source.path).parent, Path()]
+        source_dir = Path(source.path).parent
+        if "/" in raw or "\\" in raw:
+            # Path-style name such as Pioneer's require './common': the dots are path syntax.
+            normalized = raw.replace("\\", "/").removesuffix(".lua")
+            relative_only = raw.startswith(".")
+        else:
+            # Dotted module name; a leading '.' (Pioneer) means relative to the requiring file.
+            relative_only = raw.startswith(".")
+            normalized = raw.lstrip(".").replace(".", "/")
+        normalized = normalized.lstrip("/")
+        if not normalized.strip("./"):
+            return None
+        bases = [source_dir] if relative_only else [source_dir, Path()]
         candidates: list[str] = []
         for base in bases:
-            module_path = base / normalized
-            candidates.append(module_path.with_suffix(".lua").as_posix())
-            candidates.append((module_path / "init.lua").as_posix())
+            # String concatenation, not with_suffix: '..'-style names have no usable stem.
+            module_path = (base / normalized).as_posix()
+            candidates.append(f"{module_path}.lua")
+            candidates.append(f"{module_path}/init.lua")
         return self._first_existing(candidates)
 
     def _resolve_lua_file(self, source: FileNode, raw: str) -> str | None:
